@@ -3,7 +3,13 @@
 KMÜ Veri Bilimi ve Analitiği · Python Programlama Dönem Projesi · 2026-2027 Güz
 
 - **Grup adı:** _(doldurun)_
-- **Üyeler:** _(ad soyad, öğrenci numarası)_
+- **Üyeler:**
+
+  | Ad Soyad | Öğrenci numarası |
+  |---|---|
+  | Adile Aylin Everek | 251108013 |
+  | Ufuk Sağcan | 251108021 |
+  | Furkan Karaağaç | 251108032 |
 - **Algoritma:** Çapraz Entropi Yöntemi (Cross-Entropy Method, CEM; Rubinstein, 1999), elit turlara 2-opt uygulanan melez sürüm
 
 [![Colab'da aç](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mrsebastian34/capraz-entropi-tsp/blob/main/cem_tsp.ipynb)
