@@ -1,0 +1,6 @@
+method,En iyi,Ortalama,Standart sapma,Optimumdan sapma (%),Süre (s)
+En yakın komşu,25647,26694.7,660.32,25.43,0.0
+En yakın komşu + 2-opt,21703,22263.8,440.11,4.61,0.01
+Genetik algoritma (derste),22412,22988.8,695.37,8.02,4.16
+Saf CEM,25568,26838.5,797.21,26.11,4.3
+CEM + 2-opt (ana sürüm),21282,21308.3,33.54,0.12,4.18
