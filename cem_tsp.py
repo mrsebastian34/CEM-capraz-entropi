@@ -1,12 +1,9 @@
 # %% [markdown]
 # # Çapraz Entropi Yöntemi ile Gezgin Satıcı Problemi (kroA100)
-# **Çapraz Entropi Yöntemi** (CEM; Rubinstein, 1999) bir olasılık modelinden tur örnekler, en iyi turları (elitler)
-# seçer ve modeli onlara benzetir; bu güncelleme model ile elitler arasındaki **çapraz entropiyi en aza indirir**.
-# Parametreler berlin52'de (optimum 7542) seçilir, sonuçlar kroA100'de (optimum 21282) verilir.
-
-# %% [markdown]
-# ## Aşama 0: Kurulum ve veri
-# Kütüphaneleri yükler, `data` klasörü yoksa TSPLIB dosyalarını GitHub deposundan indirir (Colab için).
+# CEM (Rubinstein, 1999) bir olasılık tablosundan turlar üretir, en kısa turları (elitler) seçer ve tabloyu onlara
+# benzetir; bu güncelleme **çapraz entropiyi en aza indirir**. Deneme berlin52'de, sonuçlar kroA100'de.
+#
+# **Aşama 0: Ortam ve veri.** Kütüphaneleri yüklüyoruz; `data` klasöründe dosya yoksa GitHub'dan indiriyoruz.
 
 # %%
 import random, time, urllib.request
@@ -14,284 +11,289 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
+pd.set_option("display.max_columns", None)   # tablolar kesilmeden yazılsın
 URL = "https://raw.githubusercontent.com/mrsebastian34/capraz-entropi-tsp/main/data/"
-DATA, RESULTS = Path("data"), Path("results")
-DATA.mkdir(exist_ok=True); RESULTS.mkdir(exist_ok=True)
+Path("data").mkdir(exist_ok=True)
+Path("results").mkdir(exist_ok=True)      # grafikler buraya kaydedilecek
 for name in ["berlin52.tsp", "berlin52.opt.tour", "kroA100.tsp", "kroA100.opt.tour"]:
-    if not (DATA / name).exists():                 # dosya yoksa indir
-        urllib.request.urlretrieve(URL + name, DATA / name)
-pd.set_option("display.width", 200); print(sorted(p.name for p in DATA.glob("*.t*")))
-# Beklenen: ['berlin52.opt.tour', 'berlin52.tsp', 'kroA100.opt.tour', 'kroA100.tsp']
+    if not (Path("data") / name).exists():   # dosya yoksa indir
+        urllib.request.urlretrieve(URL + name, Path("data") / name)
 
 # %% [markdown]
-# ## Aşama 1: Veri okuma, mesafe matrisi ve doğrulama
-# `NODE_COORD_SECTION` ile `EOF` arasındaki satırlardan koordinatları okuruz. TSPLIB kuralı: Öklid mesafesi en
-# yakın tam sayıya yuvarlanır. Kodun doğruluğunu optimal turları ölçerek kontrol ederiz: 7542 ve 21282 çıkmalı.
+# ## Aşama 1: Veriyi oku, mesafe matrisi, doğrulama
+# Derstekiyle aynı. Kodumuz doğruysa optimal turlar berlin52 için 7542, kroA100 için 21282 çıkmalı.
 
 # %%
-def read_section(path, start):                    # start satırından sonraki satırları -1 / EOF'a kadar oku
-    lines = Path(path).read_text().splitlines()
-    i = [l.strip() for l in lines].index(start)
+def read_section(path, start):
     rows = []
-    for line in lines[i + 1:]:
-        if line.strip() in ("EOF", "-1", ""): break
-        rows.append(line.split())
+    inside = False                        # bayrak: istenen bölüme geldik mi?
+    for line in Path(path).read_text().splitlines():
+        line = line.strip()
+        if line == start:
+            inside = True
+        elif line in ("EOF", "-1"):       # bölüm sonu
+            break
+        elif inside:
+            rows.append(line.split())     # "1 1380 939" -> ['1', '1380', '939']
     return rows
 
-read_tsp = lambda path: np.array([[float(r[1]), float(r[2])] for r in read_section(path, "NODE_COORD_SECTION")])
-read_tour = lambda path: [int(r[0]) - 1 for r in read_section(path, "TOUR_SECTION")]   # 1'den değil 0'dan
+def read_tsp(path):
+    return [(float(r[1]), float(r[2])) for r in read_section(path, "NODE_COORD_SECTION")]
 
-def distance_matrix(xy):
-    diff = xy[:, None, :] - xy[None, :, :]        # bütün şehir çiftleri için (dx, dy)
-    return np.floor(np.sqrt((diff ** 2).sum(axis=2)) + 0.5).astype(int)
+def read_tour(path):
+    return [int(r[0]) - 1 for r in read_section(path, "TOUR_SECTION")]   # dosyada 1'den, Python'da 0'dan
 
-def tour_lengths(tours, D):                       # her satır bir tur; np.roll başa dönüşü de ekler
-    tours = np.atleast_2d(tours)
-    return D[tours, np.roll(tours, -1, axis=1)].sum(axis=1)
+def distance_matrix(cities):
+    n = len(cities)
+    D = np.zeros((n, n), dtype=int)       # NumPy tablosu: D[i, j] = i ile j arası mesafe
+    for i in range(n):
+        for j in range(n):
+            dx, dy = cities[i][0] - cities[j][0], cities[i][1] - cities[j][1]
+            D[i, j] = int((dx ** 2 + dy ** 2) ** 0.5 + 0.5)   # Öklid, en yakın tam sayıya (TSPLIB)
+    return D
 
-tour_length = lambda tour, D: int(tour_lengths(tour, D)[0])
-berlin, kroa = read_tsp(DATA / "berlin52.tsp"), read_tsp(DATA / "kroA100.tsp")
+def tour_length(tour, D):
+    total = 0
+    for i in range(len(tour)):
+        total = total + D[tour[i - 1]][tour[i]]   # i = 0 iken tour[-1]: başa dönüş kenarı
+    return int(total)
+
+berlin, kroa = read_tsp("data/berlin52.tsp"), read_tsp("data/kroA100.tsp")
 D_berlin, D_kroa = distance_matrix(berlin), distance_matrix(kroa)
-OPT_BERLIN, OPT_KROA = 7542, 21282
-print(len(berlin), tour_length(read_tour(DATA / "berlin52.opt.tour"), D_berlin))
-print(len(kroa), tour_length(read_tour(DATA / "kroA100.opt.tour"), D_kroa))
+print(len(berlin), tour_length(read_tour("data/berlin52.opt.tour"), D_berlin))
+print(len(kroa), tour_length(read_tour("data/kroA100.opt.tour"), D_kroa))
 # Beklenen: 52 7542 / 100 21282
 
 # %% [markdown]
-# ## Aşama 2: Taban çizgisi ve 2-opt
-# **En yakın komşu:** her adımda en yakın gidilmemiş şehre git. **2-opt:** iki kenarı söküp aradaki parçayı ters
-# çevirir, tur kısalıyorsa kabul eder. Sabit bir `i` için bütün `j`'ler NumPy ile birlikte denenir (hız için).
+# ## Aşama 2: En yakın komşu, 2-opt ve çizim
+# Derstekiyle aynı. 2-opt'ta tek fark: CEM onu binlerce kez çağıracağı için bütün `j`'ler NumPy ile birlikte denenir.
 
 # %%
 def nearest_neighbor(D, start=0):
-    tour, visited = [start], np.zeros(len(D), dtype=bool)
-    visited[start] = True
-    for _ in range(len(D) - 1):
-        nxt = int(np.argmin(np.where(visited, np.inf, D[tour[-1]])))   # en yakın gidilmemiş şehir
-        tour.append(nxt); visited[nxt] = True
-    return np.array(tour)
-
-def two_opt(tour, D):
-    tour, n, improved = np.array(tour), len(tour), True
-    while improved:                               # bir tam taramada iyileşme kalmayana kadar
-        improved = False
-        for i in range(n - 2):
-            a, b, c, d = tour[i], tour[i + 1], tour[i + 2:], np.roll(tour, -1)[i + 2:]
-            change = D[a, c] + D[b, d] - D[a, b] - D[c, d]   # yeni kenarlar - eski kenarlar
-            if i == 0: change = change[:-1]       # son kenar ilk kenarla bitişik
-            j = int(np.argmin(change))
-            if change[j] < 0:
-                j += i + 2
-                tour[i + 1:j + 1] = tour[i + 1:j + 1][::-1].copy()   # parçayı ters çevir
-                improved = True
+    tour = [start]
+    unvisited = list(range(len(D)))
+    unvisited.remove(start)
+    while len(unvisited) > 0:
+        last = tour[-1]
+        nearest = unvisited[0]
+        for city in unvisited:
+            if D[last][city] < D[last][nearest]:
+                nearest = city            # daha yakını bulundu
+        tour.append(nearest)
+        unvisited.remove(nearest)
     return tour
 
-def plot_tour(tour, xy, title, path=None):
-    t = list(tour) + [tour[0]]                    # başa dönüş çizilsin diye
-    plt.figure(figsize=(7, 4.5))
-    plt.plot(xy[t, 0], xy[t, 1], "-", color="gray", lw=1)
-    plt.plot(xy[:, 0], xy[:, 1], "o", ms=4, label="şehir")
-    plt.title(title); plt.xlabel("x"); plt.ylabel("y"); plt.legend(); plt.tight_layout()
-    if path: plt.savefig(path, dpi=150)           # ödev: PNG, en az 150 dpi
+def two_opt(tour, D):
+    tour = np.array(tour)                 # kopya: verilen tur bozulmasın
+    n = len(tour)
+    improved = True
+    while improved:                       # iyileşme olmayana kadar tara
+        improved = False
+        for i in range(n - 2):
+            a = tour[i]                   # 1. kenar: a - b
+            b = tour[i + 1]
+            c = tour[i + 2:]              # 2. kenar adayları: c - d (bütün j'ler birden)
+            d = np.append(tour[i + 3:], tour[0])
+            gain = D[a, c] + D[b, d] - D[a, b] - D[c, d]   # yeni kenarlar - eski kenarlar
+            if i == 0:
+                gain = gain[:-1]          # son kenar ilk kenara bitişik, atla
+            j = np.argmin(gain)
+            if gain[j] < 0:               # tur kısalıyorsa parçayı ters çevir
+                j = j + i + 2
+                tour[i + 1 : j + 1] = tour[i + 1 : j + 1][::-1]
+                improved = True
+    return list(tour)
+
+def finish_plot(title, xlabel, ylabel, file=None):
+    plt.title(title)                      # her grafikte başlık ve eksen adları olmalı
+    plt.xlabel(xlabel)
+    plt.ylabel(ylabel)
+    if file is not None:
+        plt.savefig(file, dpi=150)        # ödev: PNG, en az 150 dpi
     plt.show()
 
+def plot_tour(tour, cities, title, file=None):
+    xs = [cities[c][0] for c in tour] + [cities[tour[0]][0]]   # başa dönüş için ilk şehri sona ekle
+    ys = [cities[c][1] for c in tour] + [cities[tour[0]][1]]
+    plt.figure(figsize=(7, 4.5))
+    plt.plot(xs, ys, "-o", markersize=3)
+    finish_plot(title, "x", "y", file)
+
 nn = nearest_neighbor(D_berlin)
-print("en yakın komşu:", tour_length(nn, D_berlin), "| + 2-opt:", tour_length(two_opt(nn, D_berlin), D_berlin))
-# Beklenen: en yakın komşu: 8980 | + 2-opt: 8009
+print("en yakın komşu:", tour_length(nn, D_berlin), "/ en yakın komşu + 2-opt:", tour_length(two_opt(nn, D_berlin), D_berlin))
+# Beklenen: en yakın komşu: 8980 / en yakın komşu + 2-opt: 8009
 
 # %% [markdown]
-# ## Aşama 3: CEM'in parçaları
-# - **Model:** `P[i, j]` = i'den sonra j'ye gitme olasılığı; başlangıçta `P ∝ (1/D)^β` (β = 0: düzgün).
-# - **Entropi:** modelin kararsızlığı; düzgün matriste log(n−1), model yakınsadıkça 0'a iner.
-# - **Örnekleme:** gidilmiş şehirler yasaklanır, sonraki şehir rulet çarkıyla seçilir (bütün turlar birlikte).
-# - **Elit seçimi:** en kısa %ρ tur; en uzun elitin uzunluğu **γ (gama) eşiğidir**.
-# - **Güncelleme:** elit kenar sıklıkları `Q` çapraz entropiyi en küçük yapan matristir: `P = α·Q + (1−α)·P`.
+# ## Aşama 3: CEM'in dört parçası
+# 1. **Olasılık tablosu:** `P[i, j]` = i'den sonra j'ye gitme olasılığı; yakın şehirler daha olası: `(1 / D[i, j]) ** beta`.
+# 2. **Tur üretme:** bulunduğun şehrin satırındaki olasılıklarla gidilmemiş bir şehir seç (rulet çarkı).
+# 3. **Elit seçimi:** turları kısadan uzuna sırala, en iyi %rho'yu al.
+# 4. **Güncelleme:** elitlerdeki kenarları say, satırları 1'e böl (Q; çapraz entropiyi en küçük yapan tablo),
+#    sonra `P = alpha*Q + (1-alpha)*P`.
 
 # %%
 def initial_matrix(D, beta):
-    P = (1.0 / np.where(D == 0, 1, D)) ** beta    # beta = 0 ise bütün değerler 1
-    np.fill_diagonal(P, 0)                        # şehir kendine gidemez
-    return P / P.sum(axis=1, keepdims=True)
+    n = len(D)
+    P = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            if i != j:                    # şehir kendine gidemez, köşegen 0 kalır
+                P[i, j] = (1 / D[i, j]) ** beta
+        P[i] = P[i] / P[i].sum()          # satır toplamı 1 olsun
+    return P
 
-mean_entropy = lambda P: float(-(P * np.log(np.where(P > 0, P, 1))).sum(axis=1).mean())
-def sample_tours(P, m, rng):
-    n, rows = len(P), np.arange(m)
-    tours = np.empty((m, n), dtype=int)
-    tours[:, 0] = rng.integers(0, n, m)           # rastgele başlangıç şehirleri
-    visited = np.zeros((m, n), dtype=bool); visited[rows, tours[:, 0]] = True
-    for k in range(1, n):
-        w = np.where(visited, 0.0, P[tours[:, k - 1]] + 1e-12)   # gidilmişleri yasakla
-        cum = w.cumsum(axis=1)                    # rulet çarkı
-        r = rng.random(m) * cum[:, -1]
-        tours[:, k] = np.minimum((cum <= r[:, None]).sum(axis=1), n - 1)
-        visited[rows, tours[:, k]] = True
-    return tours
+def sample_tour(P, rng):
+    n = len(P)
+    tour = [int(rng.integers(n))]         # rastgele başlangıç şehri
+    visited = np.zeros(n, dtype=bool)     # hangi şehirlere gidildi?
+    visited[tour[0]] = True
+    for _ in range(n - 1):
+        weights = np.where(visited, 0, P[tour[-1]] + 1e-12)   # gidilen şehirleri yasakla
+        wheel = np.cumsum(weights)                           # rulet çarkı: birikimli toplam
+        next_city = min(int(np.searchsorted(wheel, rng.random() * wheel[-1])), n - 1)   # çarkı çevir
+        tour.append(next_city)
+        visited[next_city] = True
+    return tour
 
-def select_elite(tours, lengths, rho):
-    idx = np.argsort(lengths)[:max(2, round(rho * len(tours)))]
-    return tours[idx], lengths[idx[-1]]           # elit turlar ve gama eşiği
+def select_elite(tours, D, rho):
+    pairs = [(tour_length(tour, D), tour) for tour in tours]   # (uzunluk, tur) çiftleri
+    pairs.sort(key=lambda pair: pair[0])  # kısadan uzuna sırala
+    n_elite = max(2, int(rho * len(tours)))
+    return [pair[1] for pair in pairs[:n_elite]]
 
 def update_matrix(P, elite, alpha):
-    Q, a, b = np.zeros_like(P), elite.ravel(), np.roll(elite, -1, axis=1).ravel()
-    np.add.at(Q, (a, b), 1); np.add.at(Q, (b, a), 1)   # kenarları iki yönde say
-    return alpha * Q / Q.sum(axis=1, keepdims=True) + (1 - alpha) * P
+    Q = np.zeros(P.shape)
+    for tour in elite:                    # elit turlardaki her kenarı say
+        for i in range(len(tour)):
+            Q[tour[i - 1], tour[i]] += 1
+            Q[tour[i], tour[i - 1]] += 1  # simetrik TSP: iki yönde say
+    Q = Q / Q.sum(axis=1, keepdims=True)  # her satırı 1'e böl
+    return alpha * Q + (1 - alpha) * P    # yumuşatılmış güncelleme
 
 rng = np.random.default_rng(1)
-P = initial_matrix(D_berlin, 0)
-tours = sample_tours(P, 1000, rng)
-elite, gamma = select_elite(tours, tour_lengths(tours, D_berlin), 0.05)
-P1 = update_matrix(P, elite, 0.7)
-print("elit:", len(elite), "| en iyi:", tour_length(elite[0], D_berlin), "| gama:", gamma)
-print(f"entropi: {mean_entropy(P):.3f} -> {mean_entropy(P1):.3f} | satır toplamı 1 mi: {np.allclose(P1.sum(1), 1)}")
-# Beklenen:
-# elit: 50 | en iyi: 24676 | gama: 27201
-# entropi: 3.932 -> 3.800 | satır toplamı 1 mi: True
+P = initial_matrix(D_berlin, beta=2)
+tours = [sample_tour(P, rng) for _ in range(200)]
+elite = select_elite(tours, D_berlin, rho=0.05)
+print("elit:", len(elite), "| en iyi elit:", tour_length(elite[0], D_berlin), "| satır toplamı 1 mi:",
+      np.allclose(update_matrix(P, elite, alpha=0.7).sum(axis=1), 1))
+# Beklenen: elit: 10 | en iyi elit: 13242 | satır toplamı 1 mi: True
 
 # %% [markdown]
 # ## Aşama 4: Ana döngü
-# **Örnekle → ölç → elitleri seç → (melez sürümde) elitlere 2-opt → modeli güncelle.** `local_search=True` ana
-# sürümümüzdür; saf CEM karşılaştırma içindir. Her iterasyonda en iyi uzunluk, γ ve entropi kaydedilir.
+# **Tur üret → elitleri seç → (ana sürümde) elitlere 2-opt → tabloyu güncelle.** `local_search=False` saf CEM'dir.
 
 # %%
-def cem(D, n_samples=200, rho=0.05, alpha=0.7, beta=2.0, iterations=100, local_search=True, seed=1):
-    rng = np.random.default_rng(seed)
-    P, best_tour, best = initial_matrix(D, beta), None, np.inf
-    log = {"best": [], "gamma": [], "entropy": []}
-    for _ in range(iterations):
-        tours = sample_tours(P, n_samples, rng)
-        elite, gamma = select_elite(tours, tour_lengths(tours, D), rho)
+def cem(D, n_samples=200, rho=0.05, alpha=0.7, beta=2, iterations=50, local_search=True, seed=1):
+    rng, P = np.random.default_rng(seed), initial_matrix(D, beta)
+    best_tour, best_length = None, float("inf")
+    history = []                          # her iterasyonun en iyi uzunluğu
+    for it in range(iterations):
+        tours = [sample_tour(P, rng) for _ in range(n_samples)]   # 1. tur üret
+        elite = select_elite(tours, D, rho)                         # 2. elitleri seç
         if local_search:
-            elite = np.array([two_opt(t, D) for t in elite])
-        lengths = tour_lengths(elite, D)
-        if lengths.min() < best:
-            best, best_tour = int(lengths.min()), elite[lengths.argmin()].copy()
-        P = update_matrix(P, elite, alpha)        # çapraz entropi adımı
-        log["best"].append(best); log["gamma"].append(int(gamma)); log["entropy"].append(mean_entropy(P))
-    return best_tour, best, log
+            elite = [two_opt(tour, D) for tour in elite]            # 3. elitleri iyileştir
+        for tour in elite:                                          # 4. en iyiyi kaydet
+            if tour_length(tour, D) < best_length:
+                best_tour, best_length = tour, tour_length(tour, D)
+        P = update_matrix(P, elite, alpha)                          # 5. tabloyu güncelle
+        history.append(best_length)
+    return best_tour, best_length, history
 
-gap = lambda length, opt: 100 * (length - opt) / opt   # optimumdan sapma (%)
+def gap(length, opt):
+    return 100 * (length - opt) / opt     # optimumdan sapma (%)
 
-# %% [markdown]
-# ## Aşama 5: berlin52 üzerinde deneme
-# Saf CEM ile CEM + 2-opt'u karşılaştırır, yakınsamayı ve entropinin düşüşünü çizeriz.
-
-# %%
-_, length, _ = cem(D_berlin, n_samples=1000, local_search=False)
-print(f"saf CEM: {length} (%{gap(length, OPT_BERLIN):.2f})")
-tour, length, log = cem(D_berlin)
-print(f"CEM + 2-opt: {length} (%{gap(length, OPT_BERLIN):.2f})")
-fig, ax = plt.subplots(1, 2, figsize=(11, 4))
-ax[0].plot(log["best"], label="en iyi"); ax[0].plot(log["gamma"], label="gama", alpha=0.7)
-ax[0].axhline(OPT_BERLIN, ls="--", color="gray", label="optimum")
-ax[0].set(xlabel="iterasyon", ylabel="tur uzunluğu", title="berlin52: CEM + 2-opt"); ax[0].legend()
-ax[1].plot(log["entropy"], color="tab:red")
-ax[1].set(xlabel="iterasyon", ylabel="ortalama entropi", title="Modelin entropisi")
-plt.tight_layout(); plt.show()
-# Beklenen: saf CEM: 8310 (%10.18) / CEM + 2-opt: 7542 (%0.00)
+tour, length, history = cem(D_berlin)
+print("berlin52 CEM + 2-opt:", length, f"| sapma: %{gap(length, 7542):.2f}")
+# Beklenen: berlin52 CEM + 2-opt: 7542 | sapma: %0.00
 
 # %% [markdown]
-# ## Aşama 6: kroA100, 10 koşu (Grafik 1 ve 2)
-# Ana sürüm (N = 200, ρ = 0,05, α = 0,7, β = 2, 100 iterasyon), 10 tohum. Grafik 1: en iyi tur; Grafik 2: ortalama ve bant.
+# ## Aşama 5: kroA100'de 10 koşu, Grafik 1 ve 2
+# Ana sürüm 10 tohumla. Grafik 1: en iyi tur. Grafik 2: ortalama, en iyi - en kötü bandı ve optimum çizgisi.
 
 # %%
-runs = []
+rows, histories = [], []                  # bütün yöntemlerin sonuçları rows'ta toplanacak
 for seed in range(1, 11):
-    t0 = time.time(); tour, length, log = cem(D_kroa, seed=seed)
-    runs.append({"seed": seed, "length": length, "seconds": time.time() - t0, "tour": tour, "history": log["best"]})
-    print(f"tohum {seed:2d}: {length} (%{gap(length, OPT_KROA):.2f})")
-best_run = min(runs, key=lambda r: r["length"])
-plot_tour(best_run["tour"], kroa, f"Grafik 1: CEM + 2-opt en iyi tur: {best_run['length']} "
-          f"(sapma %{gap(best_run['length'], OPT_KROA):.2f})", RESULTS / "grafik1_en_iyi_tur.png")
-H = np.array([r["history"] for r in runs])
+    start = time.time()
+    tour, length, history = cem(D_kroa, seed=seed)
+    rows.append({"method": "CEM + 2-opt", "length": length, "seconds": time.time() - start, "tour": tour})
+    histories.append(history)
+    print("tohum", seed, ":", length)
+best = min(rows, key=lambda row: row["length"])
+plot_tour(best["tour"], kroa, f"Grafik 1: CEM + 2-opt: {best['length']} (sapma %{gap(best['length'], 21282):.2f})",
+          "results/grafik1_en_iyi_tur.png")
+H = np.array(histories)                   # satır: koşu, sütun: iterasyon
 plt.figure(figsize=(7, 4.5))
-plt.plot(H.mean(0), label="10 koşunun ortalaması")
-plt.fill_between(range(H.shape[1]), H.min(0), H.max(0), alpha=0.3, label="en iyi - en kötü")
-plt.axhline(OPT_KROA, ls="--", color="gray", label="optimum (21282)")
-plt.xlabel("iterasyon"); plt.ylabel("tur uzunluğu"); plt.title("Grafik 2: kroA100 yakınsama")
-plt.legend(); plt.tight_layout(); plt.savefig(RESULTS / "grafik2_yakinsama.png", dpi=150); plt.show()
-# Beklenen (yaklaşık 1 dakika): en iyi 21282 (%0.00), 10 koşunun ortalama sapması %0.12
+plt.plot(H.mean(axis=0), label="ortalama")
+plt.fill_between(range(H.shape[1]), H.min(axis=0), H.max(axis=0), alpha=0.3, label="en iyi - en kötü")
+plt.axhline(21282, linestyle="--", color="gray", label="optimum")
+plt.legend()
+finish_plot("Grafik 2: kroA100 yakınsama (10 koşu)", "iterasyon", "tur uzunluğu", "results/grafik2_yakinsama.png")
+# Beklenen (yaklaşık 2 dakika): 10 koşunun en iyisi 21282, çoğu 21292
 
 # %% [markdown]
-# ## Aşama 7: Parametre deneyi (Grafik 3)
-# Algoritmaya özel görev: elit oranı ρ ∈ {0,02; 0,05; 0,10} (α = 0,7) ve yumuşatma α ∈ {0,3; 0,7; 0,9}
-# (ρ = 0,05), her ayar 10 tohumla. Ortak ayar (ρ = 0,05, α = 0,7) Aşama 6'dan alınır.
+# ## Aşama 6: Parametre deneyi (Grafik 3)
+# Elit oranı rho'nun 3 değeri, 10'ar tohum (rho = 0,05 Aşama 5'ten). Aynı döngüyle alpha da denenebilir.
 
 # %%
-settings = [(0.02, 0.7), (0.10, 0.7), (0.05, 0.3), (0.05, 0.9)]
-rows = [{"rho": 0.05, "alpha": 0.7, "length": r["length"], "seconds": r["seconds"]} for r in runs]
-for rho, alpha in settings:
+param_rows = []
+for rho in [0.02, 0.05, 0.10]:
     for seed in range(1, 11):
-        t0 = time.time(); _, length, _ = cem(D_kroa, rho=rho, alpha=alpha, seed=seed)
-        rows.append({"rho": rho, "alpha": alpha, "length": length, "seconds": time.time() - t0})
-params = pd.DataFrame(rows)
-params["gap"] = gap(params["length"], OPT_KROA)
-params.to_csv(RESULTS / "parametre_deneyi.csv", index=False)
-print(params.groupby(["rho", "alpha"])[["gap", "seconds"]].mean().round(2))
-fig, ax = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
-for a, key, fixed, values in [(ax[0], "rho", ("alpha", 0.7), [0.02, 0.05, 0.10]),
-                              (ax[1], "alpha", ("rho", 0.05), [0.3, 0.7, 0.9])]:
-    sub = params[params[fixed[0]] == fixed[1]]
-    a.boxplot([sub[sub[key] == v]["gap"] for v in values])
-    a.set_xticks([1, 2, 3], [f"{'ρ' if key == 'rho' else 'α'} = {v}" for v in values])
-    a.set_title(f"{'Elit oranı ρ' if key == 'rho' else 'Yumuşatma α'} ({fixed[0]} = {fixed[1]})")
-ax[0].set_ylabel("optimumdan sapma (%)")
-fig.suptitle("Grafik 3: kroA100 parametre karşılaştırması (her ayar 10 koşu)")
-plt.tight_layout(); plt.savefig(RESULTS / "grafik3_parametre.png", dpi=150); plt.show()
-# Beklenen (yaklaşık 4 dakika), ortalama sapma: ρ=0.02: 0.24 | ρ=0.05: 0.12 | ρ=0.10: 0.05 | α=0.3: 0.02 | α=0.9: 0.13
+        if rho == 0.05:
+            length = rows[seed - 1]["length"]     # Aşama 5'te zaten çalıştırıldı
+        else:
+            tour, length, history = cem(D_kroa, rho=rho, seed=seed)
+        param_rows.append({"rho": rho, "gap": gap(length, 21282)})
+param_df = pd.DataFrame(param_rows)
+print(param_df.groupby("rho")["gap"].agg(["min", "mean", "std"]).round(2))
+param_df.boxplot(column="gap", by="rho")   # her rho için bir kutu
+plt.suptitle("")
+finish_plot("Grafik 3: elit oranı (rho) etkisi, 10 koşu", "rho", "optimumdan sapma (%)", "results/grafik3_parametre.png")
+# Beklenen (yaklaşık 4 dakika), ortalama sapma: rho=0.02: 0.41 | rho=0.05: 0.11 | rho=0.10: 0.04
 
 # %% [markdown]
-# ## Aşama 8: Yöntem karşılaştırması (tablo ve Grafik 4)
-# En yakın komşu (10 başlangıç şehri), en yakın komşu + 2-opt, dersteki genetik algoritma (sıralı çaprazlama +
-# ters çevirme, ~4 s olsun diye 2000 nesil), saf CEM (N = 500, α = 0,3, β = 5) ve ana sürüm. Süreler yakın tutulur.
+# ## Aşama 7: Yöntem karşılaştırması (Grafik 4)
+# En yakın komşu (10 başlangıç), + 2-opt, dersteki GA'nın kısa hâli (turnuva, OX, ters çevirme, elitizm) ve saf CEM.
 
 # %%
-def ga(D, pop_size=100, generations=2000, pc=0.9, pm=0.5, k=5, elite=2, seed=1):
+def ga(D, pop_size=100, generations=2000, k=5, seed=1):   # 2000 nesil: süresi CEM'e yakın
     rng, n = random.Random(seed), len(D)
-    pop = [rng.sample(range(n), n) for _ in range(pop_size)]
-    for gen in range(generations + 1):
-        lengths = [tour_length(t, D) for t in pop]
-        order = sorted(range(pop_size), key=lengths.__getitem__)
-        if gen == generations: return lengths[order[0]]
-        pick = lambda: pop[min(rng.sample(range(pop_size), k), key=lengths.__getitem__)]   # turnuva
-        new = [pop[i][:] for i in order[:elite]]  # elitizm
-        while len(new) < pop_size:
-            p1, p2 = pick(), pick()
-            child = p1[:]
-            if rng.random() < pc:                 # sıralı çaprazlama (OX)
+    population = [rng.sample(range(n), n) for _ in range(pop_size)]
+    for gen in range(generations):
+        lengths = [tour_length(t, D) for t in population]
+        order = sorted(range(pop_size), key=lambda i: lengths[i])
+        new_population = [population[order[0]], population[order[1]]]   # elitizm
+        while len(new_population) < pop_size:
+            p1 = population[min(rng.sample(range(pop_size), k), key=lambda i: lengths[i])]   # turnuva
+            p2 = population[min(rng.sample(range(pop_size), k), key=lambda i: lengths[i])]
+            a, b = sorted(rng.sample(range(n), 2))
+            middle = p1[a : b + 1]                                       # sıralı çaprazlama (OX)
+            rest = [c for c in p2[b + 1 :] + p2[: b + 1] if c not in middle]
+            child = rest[n - b - 1 :] + middle + rest[: n - b - 1]
+            if rng.random() < 0.5:                                       # ters çevirme mutasyonu
                 a, b = sorted(rng.sample(range(n), 2))
-                part = set(p1[a:b + 1])
-                rest = [c for c in p2[b + 1:] + p2[:b + 1] if c not in part]
-                child = rest[n - b - 1:] + p1[a:b + 1] + rest[:n - b - 1]
-            if rng.random() < pm:                 # ters çevirme mutasyonu
-                a, b = sorted(rng.sample(range(n), 2))
-                child[a:b + 1] = child[a:b + 1][::-1]
-            new.append(child)
-        pop = new
+                child[a : b + 1] = child[a : b + 1][::-1]
+            new_population.append(child)
+        population = new_population
+    return min(tour_length(t, D) for t in population)
 
-compare = []
-def add(method, fn):                              # bir yöntemi çalıştır, sonucunu ve süresini kaydet
-    t0 = time.time(); length = fn()
-    compare.append({"Yöntem": method, "length": length, "seconds": time.time() - t0})
-
-for s in np.random.default_rng(0).choice(100, 10, replace=False):
-    add("En yakın komşu", lambda: tour_length(nearest_neighbor(D_kroa, int(s)), D_kroa))
-    add("En yakın komşu + 2-opt", lambda: tour_length(two_opt(nearest_neighbor(D_kroa, int(s)), D_kroa), D_kroa))
+for start_city in range(0, 100, 10):      # 10 farklı başlangıç şehri
+    nn = nearest_neighbor(D_kroa, start_city)
+    rows.append({"method": "En yakın komşu", "length": tour_length(nn, D_kroa), "seconds": 0})
+    rows.append({"method": "En yakın komşu + 2-opt", "length": tour_length(two_opt(nn, D_kroa), D_kroa), "seconds": 0})
+    # (ikisinin süresi de 0,1 saniyenin altında olduğu için 0 yazıyoruz)
 for seed in range(1, 11):
-    add("Genetik algoritma", lambda: ga(D_kroa, seed=seed))
-    add("Saf CEM", lambda: cem(D_kroa, 500, 0.05, 0.3, 5.0, local_search=False, seed=seed)[1])
-compare += [{"Yöntem": "CEM + 2-opt", "length": r["length"], "seconds": r["seconds"]} for r in runs]
-df = pd.DataFrame(compare)
-df["gap"] = gap(df["length"], OPT_KROA)
-methods = list(dict.fromkeys(df["Yöntem"]))
-table = df.groupby("Yöntem").agg(**{"En iyi": ("length", "min"), "Ortalama": ("length", "mean"),
-    "Std": ("length", "std"), "Sapma (%)": ("gap", "mean"), "Süre (s)": ("seconds", "mean")}).loc[methods].round(2)
-table.to_csv(RESULTS / "sonuc_tablosu.csv")
-print(table)
-plt.figure(figsize=(9, 4.5))
-plt.boxplot([df[df["Yöntem"] == m]["gap"] for m in methods])
-plt.xticks(range(1, 6), [m.replace(" + ", "\n+ ") for m in methods])
-plt.ylabel("optimumdan sapma (%)"); plt.title("Grafik 4: kroA100 yöntem karşılaştırması (10'ar sonuç)")
-plt.tight_layout(); plt.savefig(RESULTS / "grafik4_yontemler.png", dpi=150); plt.show()
-# Beklenen (yaklaşık 1,5 dakika), ortalama sapma (%): en yakın komşu 25.43 | + 2-opt 4.61 | GA 8.46 |
-# saf CEM 26.11 | CEM + 2-opt 0.12 (en iyi 21282). 2-opt'lu CEM aynı sürede diğerlerinden belirgin biçimde iyidir.
+    start = time.time()
+    length = ga(D_kroa.tolist(), seed=seed)   # liste hâlinde daha hızlı
+    rows.append({"method": "Genetik algoritma", "length": length, "seconds": time.time() - start})
+    start = time.time()
+    tour, length, history = cem(D_kroa, n_samples=500, alpha=0.3, beta=5, local_search=False, seed=seed)
+    rows.append({"method": "Saf CEM", "length": length, "seconds": time.time() - start})
+
+df = pd.DataFrame(rows)
+df["gap"] = gap(df["length"], 21282)
+summary = df.groupby("method").agg({"length": ["min", "mean", "std"], "gap": "mean", "seconds": "mean"}).round(2)
+print(summary)                            # rapordaki sonuç tablosu
+df.boxplot(column="gap", by="method", figsize=(10, 4.5))
+plt.suptitle("")
+finish_plot("Grafik 4: kroA100 yöntem karşılaştırması", "yöntem", "optimumdan sapma (%)", "results/grafik4_yontemler.png")
+# Beklenen (yaklaşık 5 dakika), ortalama sapma (%): CEM + 2-opt 0.11 | en yakın komşu 27.23 | + 2-opt 5.05 | GA 10.07 | saf CEM 24.77

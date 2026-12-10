@@ -16,7 +16,7 @@ KMÜ Veri Bilimi ve Analitiği · Python Programlama Dönem Projesi · 2026-2027
 
 ## Nasıl çalıştırılır?
 
-**Colab:** Yukarıdaki düğmeye tıklayın, sonra *Çalışma zamanı → Tümünü çalıştır*. Veri dosyaları ilk hücrede bu depodan otomatik indirilir, ayrıca yükleme gerekmez. Tamamı yaklaşık 7-10 dakika sürer.
+**Colab:** Yukarıdaki düğmeye tıklayın, sonra *Çalışma zamanı → Tümünü çalıştır*. Veri dosyaları ilk hücrede bu depodan otomatik indirilir, ayrıca yükleme gerekmez. Tamamı yaklaşık 6 dakika sürer.
 
 **VS Code (uv ile):**
 
@@ -35,14 +35,14 @@ Ardından `cem_tsp.py` dosyasını açıp `# %%` hücrelerini sırayla **Run Cel
 | `cem_tsp.ipynb` | Notebook: her aşama ayrı hücre, üstünde açıklaması |
 | `cem_tsp.py` | Aynı kod (yaklaşık 300 satır), VS Code `# %%` hücre biçiminde |
 | `data/` | berlin52 ve kroA100 (TSPLIB), optimal turlar, veri seti açıklaması |
-| `results/` | 4 grafik (150 dpi PNG) ve sonuç tabloları (CSV) |
+| `results/` | 4 grafik (150 dpi PNG) |
 
 ## Sonuçlar (kroA100, optimum 21282, her yöntem 10 koşu)
 
 | Yöntem | En iyi | Ortalama | Optimumdan sapma (%) | Süre (s) |
 |---|---|---|---|---|
-| En yakın komşu | 25647 | 26694.7 | 25.43 | 0.00 |
-| En yakın komşu + 2-opt | 21703 | 22263.8 | 4.61 | 0.01 |
-| Genetik algoritma (derste) | 22319 | 23082.0 | 8.46 | ~4 |
-| Saf CEM | 25568 | 26838.5 | 26.11 | ~4 |
-| **CEM + 2-opt** | **21282** | **21308.3** | **0.12** | ~4 |
+| En yakın komşu | 25943 | 27077.7 | 27.23 | <0.1 |
+| En yakın komşu + 2-opt | 21864 | 22356.4 | 5.05 | <0.1 |
+| Genetik algoritma (derste, 2000 nesil) | 22562 | 23426.1 | 10.07 | ~5 |
+| Saf CEM | 25863 | 26553.5 | 24.77 | ~12 |
+| **CEM + 2-opt** | **21282** | **21304.8** | **0.11** | ~6 |
