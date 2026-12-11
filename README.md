@@ -10,7 +10,7 @@ KMÜ Veri Bilimi ve Analitiği · Python Programlama Dönem Projesi · 2026-2027
   | Adile Aylin Everek | 251108013 | https://github.com/aylueee/CEM-capraz-entropi |
   | Ufuk Sağcan | 251108021 | https://github.com/ufuksagcan927-star/CEM-capraz-entropi |
   | Furkan Karaağaç | 251108032 | https://github.com/mrsebastian34/CEM-capraz-entropi |
-- **Algoritma:** Çapraz Entropi Yöntemi (Cross-Entropy Method, CEM; Rubinstein, 1999), elit turlara 2-opt uygulanan melez sürüm
+- **Algoritma:** Çapraz Entropi Yöntemi (Cross-Entropy Method, CEM; de Boer vd., 2005), elit turlara 2-opt uygulanan melez sürüm
 
 [![Colab'da aç](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mrsebastian34/CEM-capraz-entropi/blob/main/cem_tsp.ipynb)
 
