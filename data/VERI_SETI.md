@@ -28,7 +28,7 @@ Optimal tur dosyaları bu kuralla ölçüldü: berlin52 = **7542**, kroA100 = **
 
 ## Neden bu veri seti?
 
-Çapraz entropi yöntemi (Cross-Entropy Method, CEM; Rubinstein, 1999) TSP'ye ilk uygulandığında da TSPLIB örnekleriyle test edilmiştir (de Boer vd., 2005). Optimumu bilinen bir örnek kullanmak, "optimumdan sapma (%)" ölçütünü hesaplamayı ve sonuçları literatürle kıyaslamayı mümkün kılar.
+Çapraz entropi yöntemi (Cross-Entropy Method, CEM; de Boer vd., 2005) TSP'ye ilk uygulandığında da TSPLIB örnekleriyle test edilmiştir (de Boer vd., 2005). Optimumu bilinen bir örnek kullanmak, "optimumdan sapma (%)" ölçütünü hesaplamayı ve sonuçları literatürle kıyaslamayı mümkün kılar.
 
 ## Kaynak
 

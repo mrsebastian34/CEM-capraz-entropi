@@ -1,6 +1,6 @@
 # %% [markdown]
 # # Çapraz Entropi Yöntemi ile Gezgin Satıcı Problemi (kroA100)
-# CEM (Rubinstein, 1999) bir olasılık tablosundan turlar üretir, en kısa turları (elitler) seçer ve tabloyu onlara
+# CEM (de Boer vd., 2005) bir olasılık tablosundan turlar üretir, en kısa turları (elitler) seçer ve tabloyu onlara
 # benzetir; bu güncelleme **çapraz entropiyi en aza indirir**. Deneme berlin52'de, sonuçlar kroA100'de.
 #
 # **Aşama 0: Ortam ve veri.** Kütüphaneleri yüklüyoruz; `data` klasöründe dosya yoksa GitHub'dan indiriyoruz.
