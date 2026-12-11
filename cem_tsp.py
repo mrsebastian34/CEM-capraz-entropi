@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 pd.set_option("display.max_columns", None)   # tablolar kesilmeden yazılsın
-URL = "https://raw.githubusercontent.com/mrsebastian34/capraz-entropi-tsp/main/data/"
+URL = "https://raw.githubusercontent.com/mrsebastian34/CEM-capraz-entropi/main/data/"
 Path("data").mkdir(exist_ok=True)
 Path("results").mkdir(exist_ok=True)      # grafikler buraya kaydedilecek
 for name in ["berlin52.tsp", "berlin52.opt.tour", "kroA100.tsp", "kroA100.opt.tour"]:
